@@ -1,3 +1,4 @@
+
 # BG Player
 
 App Android rất nhẹ (không dùng thư viện ngoài): mở YouTube / TikTok trong app và **vẫn phát tiếng khi tắt màn hình**.
@@ -32,3 +33,5 @@ Nếu có máy tính: mở thư mục bằng Android Studio, chọn *Build → B
 - Đây là cách "lách" ở phía trình duyệt, không phải tính năng chính thức. Nếu YouTube/TikTok đổi cách kiểm tra, có thể cần cập nhật script.
 - Một số máy quản lý pin quá gắt vẫn có thể ngắt app; hãy làm đủ bước cài đặt ở trên.
 - Không có chặn quảng cáo.
+=======
+# BGPlayer
