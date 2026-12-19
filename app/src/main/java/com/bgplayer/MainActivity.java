@@ -63,6 +63,18 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Giao diện máy tính: TikTok bản web trên máy tính không ép mở app như bản điện thoại.
+    private static final String UA_DESKTOP =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+            + "Chrome/124.0.0.0 Safari/537.36";
+    // Kiểm tra trang có trống trơn (trắng) không
+    private static final String JS_IS_BLANK =
+            "(function(){var b=document.body;return !b||b.innerText.trim().length<5&&!document.querySelector('video')})();";
+
+    private String uaMobile;
+    private boolean desktop = false;
+    private int blankTries = 0;
+
     private BgWebView web;
     private FrameLayout root;
     private LinearLayout main;
@@ -82,8 +94,12 @@ public class MainActivity extends Activity {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setBackgroundColor(0xFF111111);
-        bar.addView(button("YouTube", v -> web.loadUrl(YT)), weight());
-        bar.addView(button("TikTok", v -> web.loadUrl(TT)), weight());
+        bar.addView(button("YouTube", v -> openSite(YT, false)), weight());
+        bar.addView(button("TikTok", v -> openSite(TT, true)), weight());
+        bar.addView(button("PC/ĐT", v -> {
+            applyMode(!desktop);
+            web.reload();
+        }), weight());
         bar.addView(button("←", v -> { if (web.canGoBack()) web.goBack(); }), weight());
         bar.addView(button("Thoát", v -> exit()), weight());
 
@@ -104,7 +120,7 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(svc);
         else startService(svc);
 
-        web.loadUrl(YT);
+        openSite(YT, false);
     }
 
     private Button button(String text, View.OnClickListener l) {
@@ -125,7 +141,8 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         // Bỏ dấu hiệu "wv" để các trang không coi đây là WebView nhúng
-        s.setUserAgentString(s.getUserAgentString().replace("; wv", ""));
+        uaMobile = s.getUserAgentString().replace("; wv", "");
+        applyMode(false);
 
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
@@ -140,13 +157,25 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView v, String url) {
                 v.evaluateJavascript(JS_FAKE_VISIBLE, null);
+                // Nếu trang bị trắng (do bị ép mở app), tự tải lại tối đa 2 lần
+                handler.postDelayed(() -> checkBlank(), 2000);
             }
 
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 String scheme = r.getUrl().getScheme();
-                // http/https mở trong app; intent://, market:// ... bỏ qua
-                return !("http".equals(scheme) || "https".equals(scheme));
+                if ("http".equals(scheme) || "https".equals(scheme)) return false;
+                // Trang đòi mở app TikTok/Play Store (intent://, snssdk://, market://...):
+                // chặn lại, ở yên trong app và dùng link dự phòng nếu có.
+                if ("intent".equals(scheme)) {
+                    try {
+                        String fb = Intent.parseUri(r.getUrl().toString(), Intent.URI_INTENT_SCHEME)
+                                .getStringExtra("browser_fallback_url");
+                        if (fb != null && fb.startsWith("http")) v.loadUrl(fb);
+                    } catch (Exception ignored) {
+                    }
+                }
+                return true;
             }
         });
 
@@ -168,6 +197,33 @@ public class MainActivity extends Activity {
             @Override
             public void onHideCustomView() {
                 closeCustomView();
+            }
+        });
+    }
+
+    private void applyMode(boolean desk) {
+        desktop = desk;
+        WebSettings s = web.getSettings();
+        s.setUserAgentString(desk ? UA_DESKTOP : uaMobile);
+        s.setUseWideViewPort(desk);
+        s.setLoadWithOverviewMode(desk);
+        s.setSupportZoom(desk);
+        s.setBuiltInZoomControls(desk);
+        s.setDisplayZoomControls(false);
+    }
+
+    private void openSite(String url, boolean isTikTok) {
+        blankTries = 0;
+        applyMode(isTikTok); // TikTok: giao diện máy tính; YouTube: giao diện điện thoại
+        web.loadUrl(url);
+    }
+
+    private void checkBlank() {
+        if (web == null || blankTries >= 2) return;
+        web.evaluateJavascript(JS_IS_BLANK, value -> {
+            if ("true".equals(value)) {
+                blankTries++;
+                web.reload();
             }
         });
     }
